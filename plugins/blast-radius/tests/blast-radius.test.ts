@@ -47,7 +47,7 @@ describe('blast-radius', () => {
     expect(classify('pnpm migrate:make add_users')).toBeNull()
     expect(classify('git push --force origin main')?.kind).toBe('force-push')
     expect(classify('git reset --hard HEAD~1')?.kind).toBe('reset-hard')
-    expect(classify('DROP TABLE medditour.otp_requests')?.kind).toBe('drop')
+    expect(classify('DROP TABLE app.otp_requests')?.kind).toBe('drop')
     expect(classify('rm -rf build')?.kind).toBe('rm-rf')
     expect(classify('rm .env')?.kind).toBe('env-delete')
     expect(classify('git status')).toBeNull()
