@@ -10,4 +10,5 @@ exec claude \
   --plugin-dir "$root/plugins/session-map" \
   --plugin-dir "$root/plugins/blast-radius" \
   --plugin-dir "$root/plugins/system-one" \
+  --plugin-dir "$root/plugins/witness" \
   "$@"

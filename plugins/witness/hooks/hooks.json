@@ -1,0 +1,4 @@
+{
+  "description": "Checks the main loop's final reply against the edits and commands that ran. Does not block the turn.",
+  "modules": ["./register.ts"]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "witness",
+  "version": "0.1.0",
+  "description": "After each main-loop answer, Claude checks the reply against the edits and commands that actually ran. A claim that tests passed, with no test command, is handed to the next turn. The turn is not blocked.",
+  "author": { "name": "mags" },
+  "userConfig": {
+    "primitiveModel": {
+      "type": "string",
+      "title": "Model for the check",
+      "description": "Alias or id that answers the three witness questions",
+      "default": "haiku"
+    },
+    "timeoutMs": {
+      "type": "number",
+      "title": "Check budget (ms)",
+      "description": "How long to wait for the check. Past this, the reply stands with no note",
+      "default": 4000
+    },
+    "noulBar": {
+      "type": "number",
+      "title": "Bar for a test claim",
+      "description": "How sure the check must be that the reply says tests passed, before a missing test command is noted",
+      "default": 0.6
+    }
+  }
+}
