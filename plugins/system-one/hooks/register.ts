@@ -7,6 +7,10 @@ import {
   NOUL_USAGE,
   SCORE_SYSTEM,
   SCORE_USAGE,
+  TASK_CHOICE,
+  TASK_NOUL,
+  TASK_SCORE,
+  briefContext,
   choicePrompt,
   formatChoice,
   formatNoul,
@@ -19,6 +23,7 @@ import {
   readNoul,
   readScore,
   scorePrompt,
+  taskBrief,
 } from './primitives.ts'
 import {
   bareCommand,
@@ -61,6 +66,22 @@ async function askJson($: Completer, model: string, system: string, prompt: stri
   } catch {
     return null
   }
+}
+
+/** Three separate Claude calls. Sleep winning means the prompt goes on with no JSON. */
+async function prepassJson($: Completer & { clock: Clock }, model: string, stateText: string, timeoutMs: number): Promise<string | null> {
+  const pending = Promise.all([
+    askJson($, model, CHOICE_SYSTEM, choicePrompt({ ...TASK_CHOICE, state: stateText })),
+    askJson($, model, SCORE_SYSTEM, scorePrompt({ ...TASK_SCORE, state: stateText })),
+    askJson($, model, NOUL_SYSTEM, noulPrompt({ ...TASK_NOUL, state: stateText })),
+  ])
+  const winner = await Promise.race([
+    pending.then(rows => rows),
+    $.clock.sleep(timeoutMs).then(() => 'timeout' as const),
+  ])
+  if (winner === 'timeout') return null
+  const brief = taskBrief(winner[0], winner[1], winner[2])
+  return brief ? briefContext(brief) : null
 }
 
 function say($: Log$, state: RouterState, line: string) {
@@ -137,6 +158,8 @@ export const register: Register = (on, options) => {
     typeof options[key] === 'number' ? (options[key] as number) : fallback
 
   const primitiveModel = text('primitiveModel', 'haiku')
+  const prepass = flag('prepass', true)
+  const prepassTimeoutMs = number('prepassTimeoutMs', 4000)
   const timeoutMs = number('timeoutMs', 800)
   const routeSubagentModel = flag('routeSubagentModel', true)
   const routeMainEffort = flag('routeMainEffort', true)
@@ -224,18 +247,35 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, e, next) => {
     try {
       announce($, state)
-      if (!routeMainLoop) return next(e)
-      if (bareCommand(e.text)) {
-        say($, state, 'a command with nothing after it; leaving the turn alone')
-        pending.put(null)
-        return next(e)
+      if (e.command) return next(e)
+
+      let context = e.context ? [...e.context] : []
+      let block: string | null = null
+      if (prepass && e.text.trim().length > 0) {
+        const startedAt = await $.clock.now()
+        block = await prepassJson($, primitiveModel, e.text, prepassTimeoutMs)
+        const ms = (await $.clock.now()) - startedAt
+        if (block) {
+          context = [...context, block]
+          say($, state, `prepass ${ms}ms`)
+        } else {
+          say($, state, `prepass produced no JSON · ${ms}ms`)
+        }
+      }
+
+      const forwarded = context.length > 0 ? { ...e, context } : e
+      if (!routeMainLoop || bareCommand(e.text)) {
+        if (bareCommand(e.text)) pending.put(null)
+        if (block) state.last = block
+        return next(forwarded)
       }
       const startedAt = await $.clock.now()
       const decision = await classifyWithin($, e.text, timeoutMs)
       const ms = (await $.clock.now()) - startedAt
       say($, state, `classify: ${describeDecision(decision, ms)}`)
       pending.put(decision)
-      return next(e)
+      if (block) state.last = block
+      return next(forwarded)
     } catch (error) {
       say($, state, `classification failed: ${String(error)}`)
       pending.put(null)

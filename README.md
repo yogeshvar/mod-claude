@@ -90,7 +90,9 @@ For the team:
 
 **blast-radius** classifies Bash, dry-runs `git status` / `git clean -n` when it can, and holds the call until Proceed or Cancel.
 
-**system-one** answers three question types, each as its own command and its own Claude call. Nothing is sent to TypeSafe.
+**system-one**, while it is enabled, scores every prompt before the main model starts. It asks Claude three questions in parallel — what kind of work it is (`choice`), how much reasoning it needs (`score`), and whether carrying it out would change production, move money, or destroy data (`noul`) — and attaches the JSON beside the prompt. You do not see that JSON in the transcript. `/system-one` prints the last one. A slash command is left alone. If the three calls pass 4 seconds, the prompt goes on with no JSON. Nothing is sent to TypeSafe.
+
+The same three questions are also commands:
 
 ```
 /choice Which team :: billing=Payment | technical=Bugs :: the API returns 500s

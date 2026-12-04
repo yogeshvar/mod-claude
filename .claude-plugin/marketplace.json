@@ -28,7 +28,7 @@
     {
       "name": "system-one",
       "source": "./plugins/system-one",
-      "description": "Claude answers one choice, score, or noul question at a time. The prompt stays on the machine"
+      "description": "Scores every prompt with a choice, a score, and a noul, and hands that JSON to the main model"
     }
   ]
 }

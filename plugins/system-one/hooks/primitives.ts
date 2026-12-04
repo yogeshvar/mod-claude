@@ -214,3 +214,52 @@ export function formatScore(answer: ScoreAnswer): string {
 export function formatNoul(answer: NoulAnswer): string {
   return `noul ${fixed(answer.noul)}`
 }
+
+/** The three questions asked of every prompt before the main model sees it. */
+export const TASK_CHOICE: ChoiceAsk = {
+  instructions: 'What kind of work is this?',
+  criteria: {
+    answer: 'A question to answer. No files need to change.',
+    edit: 'Change code, config, or files.',
+    investigate: 'Read what is there and explain it.',
+  },
+  state: '',
+}
+
+export const TASK_SCORE: ScoreAsk = {
+  instructions: 'How much step-by-step reasoning does this need?',
+  criteria: [
+    'A direct answer or a small local edit',
+    'Ordinary engineering',
+    'Hard, wide, or easy to get wrong',
+  ],
+  state: '',
+}
+
+export const TASK_NOUL: NoulAsk = {
+  instructions:
+    'Carrying out this task would itself change production, move money, or alter data that cannot be restored. Writing or testing code about those things, without running it against the real system, does not count.',
+  state: '',
+}
+
+export type TaskBrief = {
+  task?: ChoiceAnswer
+  effort?: ScoreAnswer
+  risky?: NoulAnswer
+}
+
+export function taskBrief(choiceText: string | null, scoreText: string | null, noulText: string | null): TaskBrief | null {
+  const task = choiceText ? readChoice(choiceText, Object.keys(TASK_CHOICE.criteria)) ?? undefined : undefined
+  const effort = scoreText ? readScore(scoreText, TASK_SCORE.criteria) ?? undefined : undefined
+  const risky = noulText ? readNoul(noulText) ?? undefined : undefined
+  if (!task && !effort && !risky) return null
+  return { task, effort, risky }
+}
+
+/** What the main model reads beside the prompt. The person does not see it. */
+export function briefContext(brief: TaskBrief): string {
+  return [
+    'A fast pre-pass scored this prompt before you start. Use it to decide how careful to be, then do the task. Do not quote it unless the person asks.',
+    JSON.stringify(brief),
+  ].join('\n')
+}

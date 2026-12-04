@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import { EFFORT_LABEL, RISK_NO, RISK_YES, TIER_LABEL, decisionFrom } from '../hooks/classify.ts'
 import { bareCommand, pendingDecisions, requestModelId, route, type PolicyConfig } from '../hooks/policy.ts'
-import { parseChoice, parseNoul, parseScore, readChoice, readNoul, readScore } from '../hooks/primitives.ts'
+import { briefContext, parseChoice, parseNoul, parseScore, readChoice, readNoul, readScore, taskBrief } from '../hooks/primitives.ts'
 
 const policy: PolicyConfig = {
   tiers: { fast: 'haiku', balanced: 'sonnet', deep: 'opus' },
@@ -27,6 +27,7 @@ function world(on: (event: string, matcher?: unknown, hook?: (...args: never[]) 
     seen.classify += 1
     return { value: answerFor((e as { labels: readonly string[] }).labels) }
   })
+  on('model.complete', () => ({ value: { isAnswered: false } }))
   on('prompt.submit', ($, e) => ({ text: (e as { text: string }).text }))
   on('agent.spawn', ($, e) => {
     const event = e as { model?: string; parentModel: string }
@@ -152,6 +153,7 @@ describe('system-one', () => {
       await clock.sleep(5_000)
       return { value: TIER_LABEL.fast }
     })
+    on('model.complete', () => ({ value: { isAnswered: false } }))
     on('prompt.submit', ($, e) => ({ text: (e as { text: string }).text }))
     on('turn.step', async function* ($, e) {
       const event = e as { effort?: string | number; turnId: string; index: number }
@@ -204,6 +206,44 @@ describe('system-one', () => {
     expect(parseScore('How frustrated :: Calm | Angry :: the ticket')).not.toBeNull()
     expect(readNoul('{"noul":0.99}')?.noul).toBe(0.99)
     expect(readNoul('{"noul":2}')).toBeNull()
+  })
+
+  test('a prompt carries the three answers as JSON the person does not type', async ($, on) => {
+    mock.clock(on)
+    let context = ''
+    const usage = {
+      input_tokens: 1,
+      output_tokens: 1,
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+      model: 'claude-haiku-4-5',
+    }
+    on('ui.log', () => ({ value: undefined }))
+    on('command.register', () => ({ value: { command: 'x' } }))
+    on('model.classify', () => ({ value: TIER_LABEL.balanced }))
+    on('model.complete', ($, e) => {
+      const prompt = String((e as { prompt?: string }).prompt ?? '')
+      const text = prompt.includes('What kind of work')
+        ? '{"choice":"edit","probabilities":{"answer":0.1,"edit":0.8,"investigate":0.1},"confidence":0.7}'
+        : prompt.includes('step-by-step')
+          ? '{"score":1,"probabilities":{"0":0.2,"1":0.7,"2":0.1},"confidence":0.6}'
+          : '{"noul":0.04}'
+      return { value: { isAnswered: true, text, usage } }
+    })
+    on('prompt.submit', ($, e) => {
+      const event = e as { text: string; context?: readonly string[] }
+      context = (event.context ?? []).join('\n')
+      return { text: event.text }
+    })
+    await $.prompt.submit({ text: 'rename this local variable' })
+    const brief = taskBrief(
+      '{"choice":"edit","probabilities":{"answer":0.1,"edit":0.8,"investigate":0.1},"confidence":0.7}',
+      '{"score":1,"probabilities":{"0":0.2,"1":0.7,"2":0.1},"confidence":0.6}',
+      '{"noul":0.04}',
+    )
+    expect(brief).not.toBeNull()
+    expect(context).toContain(JSON.stringify(brief))
+    expect(briefContext(brief!).startsWith('A fast pre-pass')).toBe(true)
   })
 
   test('/choice asks Claude once and prints the option', async ($, on) => {

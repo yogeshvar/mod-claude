@@ -1,7 +1,7 @@
 {
   "name": "system-one",
-  "version": "0.2.0",
-  "description": "Claude answers TypeSafe-style questions one at a time: /choice, /score, and /noul. Also routes subagent model and main-loop effort. Nothing leaves the machine.",
+  "version": "0.3.0",
+  "description": "Before each prompt reaches the main model, Claude answers a choice, a score, and a noul and attaches that JSON. Nothing leaves the machine.",
   "author": { "name": "mags" },
   "userConfig": {
     "fastModel": {
@@ -51,6 +51,18 @@
       "title": "Latency budget (ms)",
       "description": "How long to wait for a classification before letting the request through unchanged",
       "default": 800
+    },
+    "prepass": {
+      "type": "boolean",
+      "title": "Score every prompt",
+      "description": "On each prompt, ask Claude a choice, a score, and a noul, and hand that JSON to the main model. The person does not see it",
+      "default": true
+    },
+    "prepassTimeoutMs": {
+      "type": "number",
+      "title": "Pre-pass budget (ms)",
+      "description": "How long to wait for the three answers. Past this, the prompt goes on with no JSON",
+      "default": 4000
     },
     "primitiveModel": {
       "type": "string",
