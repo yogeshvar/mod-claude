@@ -1,0 +1,62 @@
+{
+  "name": "system-one",
+  "version": "0.1.0",
+  "description": "Routes each task's subagent model and the main loop's reasoning effort with Claude's own classifier. Nothing leaves the machine.",
+  "author": { "name": "mags" },
+  "userConfig": {
+    "fastModel": {
+      "type": "string",
+      "title": "Fast tier",
+      "description": "Model alias or id for mechanical, local tasks",
+      "default": "haiku"
+    },
+    "balancedModel": {
+      "type": "string",
+      "title": "Balanced tier",
+      "description": "Model alias or id for ordinary engineering work",
+      "default": "sonnet"
+    },
+    "deepModel": {
+      "type": "string",
+      "title": "Deep tier",
+      "description": "Model alias or id for hard or high-stakes work",
+      "default": "opus"
+    },
+    "allowDowngrade": {
+      "type": "boolean",
+      "title": "Allow spending less",
+      "description": "Let the classifier lower the model or the effort. Off by default: it reports no confidence, so a downward guess is the bad trade",
+      "default": false
+    },
+    "routeSubagentModel": {
+      "type": "boolean",
+      "title": "Route subagent models",
+      "description": "Pick the model of each subagent at agent.spawn. The Agent tool takes no effort",
+      "default": true
+    },
+    "routeMainEffort": {
+      "type": "boolean",
+      "title": "Route the main loop's effort",
+      "description": "Raise or lower the reasoning effort of the main conversation",
+      "default": true
+    },
+    "routeMainModel": {
+      "type": "boolean",
+      "title": "Route the main loop's model",
+      "description": "Change the model of the main conversation. Off by default: switching models mid-session invalidates the prompt cache",
+      "default": false
+    },
+    "timeoutMs": {
+      "type": "number",
+      "title": "Latency budget (ms)",
+      "description": "How long to wait for a classification before letting the request through unchanged",
+      "default": 800
+    },
+    "logDecisions": {
+      "type": "boolean",
+      "title": "Log decisions",
+      "description": "Write each routing decision to the session log",
+      "default": true
+    }
+  }
+}

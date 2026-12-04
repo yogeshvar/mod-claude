@@ -6,6 +6,7 @@ A small CLI cockpit for teams running Claude Code in the terminal (including Bed
 2. **agents-side** — a pane of the main loop and every subagent it spawns
 3. **session-map** — files Claude read, edited, or wrote this session, grouped by monorepo app
 4. **blast-radius** — holds risky Bash until you Proceed or Cancel
+5. **system-one** — routes each subagent's model and the main loop's reasoning effort with Claude's own classifier. The prompt stays on the machine. It does not draw a pane
 
 Needs Claude Code **2.1.287+** (written against **2.1.290**). If mods do not load, export `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`.
 
@@ -17,6 +18,7 @@ claude plugin install agents-side@mod-claude
 claude plugin install context-board@mod-claude
 claude plugin install session-map@mod-claude
 claude plugin install blast-radius@mod-claude
+claude plugin install system-one@mod-claude
 ```
 
 Or clone and load for one session:
@@ -34,6 +36,7 @@ Then:
 3. Ask Claude to spawn a couple of subagents. If the agents pane did not auto-open, run `/agents-side`.
 4. Run `/session-map` after Claude has read files. Rows group under `apps/api`, `apps/web`, `apps/mobile`, and `root`.
 5. A `pnpm migrate`, `git reset --hard`, `git push --force`, `DROP TABLE`, `rm -rf`, or `rm .env` opens **Blast Radius**. `1` proceeds, `2` cancels. This is a safety net, not a permission system — keep hard denies in managed settings.
+6. **system-one** is on when the plugin is loaded. A hard or risky prompt raises a subagent toward Opus and the main loop's effort toward `high`. It will not lower a model or an effort until you set `allowDowngrade` (the classifier reports no confidence). It will not change the main loop's model until you set `routeMainModel` (that drops the prompt cache). `/system-one` prints the last decision. The lines also go to the session log. Nothing is sent off the machine.
 
 ### Commands
 
@@ -51,6 +54,7 @@ Then:
 | session-map | `/session-map close` | Close the pane |
 | blast-radius | `/blast-radius` | Re-open the hold pane if a command is waiting |
 | blast-radius | `/blast-radius close` | Cancel the held command |
+| system-one | `/system-one` | Print the last routing decision |
 
 On the agents pane, keys `1`–`9` select a row (focus the pane first: click it, or `ctrl+x tab`). `c` clears finished agents, `x` closes it.
 
@@ -83,6 +87,8 @@ For the team:
 
 **blast-radius** classifies Bash, dry-runs `git status` / `git clean -n` when it can, and holds the call until Proceed or Cancel.
 
+**system-one** calls `$.model.classify` at `prompt.submit` (three labels: tier, effort, risk) and again at `agent.spawn`. It applies the effort on the main loop's first `turn.step`, and the model on the subagent. A fork, a resume, a bare slash command, a timeout, or a classify error leaves the request as the engine built it. Set the switches under `/config`: `allowDowngrade` and `routeMainModel` default off.
+
 ## Check the plugins
 
 ```bash
@@ -91,8 +97,10 @@ claude plugin validate ./plugins/agents-side
 claude plugin validate ./plugins/context-board
 claude plugin validate ./plugins/session-map
 claude plugin validate ./plugins/blast-radius
+claude plugin validate ./plugins/system-one
 claude plugin test ./plugins/agents-side
 claude plugin test ./plugins/context-board
 claude plugin test ./plugins/session-map
 claude plugin test ./plugins/blast-radius
+claude plugin test ./plugins/system-one
 ```

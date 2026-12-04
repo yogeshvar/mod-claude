@@ -1,0 +1,4 @@
+{
+  "description": "Routes subagent models at agent.spawn and the main loop's effort at turn.step, using Claude's own classifier. Classify at prompt.submit. Never blocks a turn.",
+  "modules": ["./register.ts"]
+}

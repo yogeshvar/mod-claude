@@ -1,6 +1,6 @@
 {
   "name": "mod-claude",
-  "description": "Claude Code mods for CLI users: context HUD, agents pane, session map, and a blast-radius guard",
+  "description": "Claude Code mods for CLI users: context HUD, agents pane, session map, a blast-radius guard, and classifier routing",
   "owner": {
     "name": "yogeshvar"
   },
@@ -24,6 +24,11 @@
       "name": "blast-radius",
       "source": "./plugins/blast-radius",
       "description": "Holds risky Bash (migrations, force-push, DROP, hard reset) until you Proceed or Cancel"
+    },
+    {
+      "name": "system-one",
+      "source": "./plugins/system-one",
+      "description": "Routes subagent model and main-loop effort with Claude's own classifier. The prompt stays on the machine"
     }
   ]
 }
