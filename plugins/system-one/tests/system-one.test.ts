@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import { EFFORT_LABEL, RISK_NO, RISK_YES, TIER_LABEL, decisionFrom } from '../hooks/classify.ts'
 import { bareCommand, pendingDecisions, requestModelId, route, type PolicyConfig } from '../hooks/policy.ts'
+import { parseChoice, parseNoul, parseScore, readChoice, readNoul, readScore } from '../hooks/primitives.ts'
 
 const policy: PolicyConfig = {
   tiers: { fast: 'haiku', balanced: 'sonnet', deep: 'opus' },
@@ -180,6 +181,64 @@ describe('system-one', () => {
       void _chunk
     }
     expect(seen.effort).toBe('high')
+  })
+
+  test('each primitive parses on its own and reads only its own answer', () => {
+    const choice = parseChoice('Which team :: billing=Payment | technical=Bugs :: the API returns 500s')
+    expect(choice?.criteria.technical).toBe('Bugs')
+    expect(parseChoice('just a question')).toBeNull()
+    expect(
+      readChoice('{"choice":"technical","probabilities":{"billing":0,"technical":1},"confidence":0.9}', [
+        'billing',
+        'technical',
+      ]),
+    ).toMatchObject({ choice: 'technical', confidence: 0.9 })
+
+    const score = parseScore('How frustrated :: Calm | Angry :: the ticket')
+    expect(score?.criteria).toEqual(['Calm', 'Angry'])
+    expect(readScore('{"score":0.4,"probabilities":{"0":0.6,"1":0.4},"confidence":0.5}', ['Calm', 'Angry'])?.score).toBe(
+      0.4,
+    )
+
+    expect(parseNoul('The message is urgent :: down for 20 minutes')?.state).toBe('down for 20 minutes')
+    expect(parseScore('How frustrated :: Calm | Angry :: the ticket')).not.toBeNull()
+    expect(readNoul('{"noul":0.99}')?.noul).toBe(0.99)
+    expect(readNoul('{"noul":2}')).toBeNull()
+  })
+
+  test('/choice asks Claude once and prints the option', async ($, on) => {
+    mock.clock(on)
+    let prompts = 0
+    on('ui.log', () => ({ value: undefined }))
+    on('command.register', ($, e) => ({ value: { command: (e as { name: string }).name } }))
+    on('model.classify', () => ({ value: undefined }))
+    on('model.complete', () => {
+      prompts += 1
+      return {
+        value: {
+          isAnswered: true,
+          text: '{"choice":"technical","probabilities":{"billing":0.1,"technical":0.9},"confidence":0.8}',
+          usage: {
+            input_tokens: 1,
+            output_tokens: 1,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+            model: 'claude-haiku-4-5',
+          },
+        },
+      }
+    })
+    on('session.start', ($, e) => ({ cwd: (e as { cwd: string }).cwd }))
+    await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+    const result = await $.command.run({
+      command: 'choice',
+      args: 'Which team :: billing=Payment | technical=Bugs :: the API returns 500s',
+      origin: { kind: 'composer' },
+      presentation: { isFullscreen: true, columns: 120 },
+    })
+    expect(prompts).toBe(1)
+    expect(result.text).toContain('choice technical')
+    expect(result.text).toContain('confidence 0.80')
   })
 
   test('a fork and a resume are not classified', async ($, on) => {

@@ -54,6 +54,9 @@ Then:
 | session-map | `/session-map close` | Close the pane |
 | blast-radius | `/blast-radius` | Re-open the hold pane if a command is waiting |
 | blast-radius | `/blast-radius close` | Cancel the held command |
+| system-one | `/choice` | One choice question. Returns the option, probabilities, and confidence |
+| system-one | `/score` | One rubric score. Returns the score, probabilities, and confidence |
+| system-one | `/noul` | Is this statement true of the state? Returns a number from 0 to 1 |
 | system-one | `/system-one` | Print the last routing decision |
 
 On the agents pane, keys `1`–`9` select a row (focus the pane first: click it, or `ctrl+x tab`). `c` clears finished agents, `x` closes it.
@@ -87,7 +90,17 @@ For the team:
 
 **blast-radius** classifies Bash, dry-runs `git status` / `git clean -n` when it can, and holds the call until Proceed or Cancel.
 
-**system-one** calls `$.model.classify` at `prompt.submit` (three labels: tier, effort, risk) and again at `agent.spawn`. It applies the effort on the main loop's first `turn.step`, and the model on the subagent. A fork, a resume, a bare slash command, a timeout, or a classify error leaves the request as the engine built it. Set the switches under `/config`: `allowDowngrade` and `routeMainModel` default off.
+**system-one** answers three question types, each as its own command and its own Claude call. Nothing is sent to TypeSafe.
+
+```
+/choice Which team :: billing=Payment | technical=Bugs :: the API returns 500s
+/score How frustrated :: Calm | Frustrated | Angry :: the ticket text
+/noul The message is urgent :: the API has been down for 20 minutes
+```
+
+`/choice` and `/score` print the pick, a probability for every option, and a confidence. `/noul` prints a number from 0 to 1. Those numbers are Claude's, from `primitiveModel` (Haiku unless you change it). They are not a calibrated TypeSafe distribution.
+
+The same plugin still calls `$.model.classify` at `prompt.submit` (three labels: tier, effort, risk) and again at `agent.spawn`. It applies the effort on the main loop's first `turn.step`, and the model on the subagent. A fork, a resume, a bare slash command, a timeout, or a classify error leaves the request as the engine built it. Set the switches under `/config`: `allowDowngrade` and `routeMainModel` default off.
 
 ## Check the plugins
 

@@ -28,7 +28,7 @@
     {
       "name": "system-one",
       "source": "./plugins/system-one",
-      "description": "Routes subagent model and main-loop effort with Claude's own classifier. The prompt stays on the machine"
+      "description": "Claude answers one choice, score, or noul question at a time. The prompt stays on the machine"
     }
   ]
 }

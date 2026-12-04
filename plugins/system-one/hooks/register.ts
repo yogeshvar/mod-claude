@@ -1,6 +1,26 @@
 import type { Register } from 'claude-code'
 import { EFFORT_LABEL, RISK_NO, RISK_YES, TIER_LABEL, decisionFrom } from './classify.ts'
 import {
+  CHOICE_SYSTEM,
+  CHOICE_USAGE,
+  NOUL_SYSTEM,
+  NOUL_USAGE,
+  SCORE_SYSTEM,
+  SCORE_USAGE,
+  choicePrompt,
+  formatChoice,
+  formatNoul,
+  formatScore,
+  noulPrompt,
+  parseChoice,
+  parseNoul,
+  parseScore,
+  readChoice,
+  readNoul,
+  readScore,
+  scorePrompt,
+} from './primitives.ts'
+import {
   bareCommand,
   pendingDecisions,
   requestModelId,
@@ -24,6 +44,23 @@ type RouterState = {
   routeSubagentModel: boolean
   routeMainEffort: boolean
   routeMainModel: boolean
+}
+
+type Completer = {
+  model: {
+    complete: (request: { model: string; system: string; prompt: string }) => Promise<
+      { isAnswered: true; text: string } | { isAnswered: false }
+    >
+  }
+}
+
+async function askJson($: Completer, model: string, system: string, prompt: string): Promise<string | null> {
+  try {
+    const reply = await $.model.complete({ model, system, prompt })
+    return reply.isAnswered ? reply.text : null
+  } catch {
+    return null
+  }
 }
 
 function say($: Log$, state: RouterState, line: string) {
@@ -99,6 +136,7 @@ export const register: Register = (on, options) => {
   const number = (key: string, fallback: number) =>
     typeof options[key] === 'number' ? (options[key] as number) : fallback
 
+  const primitiveModel = text('primitiveModel', 'haiku')
   const timeoutMs = number('timeoutMs', 800)
   const routeSubagentModel = flag('routeSubagentModel', true)
   const routeMainEffort = flag('routeMainEffort', true)
@@ -133,10 +171,55 @@ export const register: Register = (on, options) => {
       description: 'Show the last routing decision from Claude\'s classifier',
       immediate: true,
     })
+    await $.command.register({
+      name: 'choice',
+      description: 'Ask Claude one choice question. Returns the option, probabilities, and confidence.',
+      argumentHint: 'question :: key=meaning | key=meaning :: state',
+      immediate: true,
+    })
+    await $.command.register({
+      name: 'score',
+      description: 'Ask Claude to score a state on a rubric. Returns the score, probabilities, and confidence.',
+      argumentHint: 'question :: low | mid | high :: state',
+      immediate: true,
+    })
+    await $.command.register({
+      name: 'noul',
+      description: 'Ask Claude whether a statement is true of a state. Returns noul from 0 to 1.',
+      argumentHint: 'statement :: state',
+      immediate: true,
+    })
     return result
   })
 
   on('command.run', { command: 'system-one' }, () => ({ text: state.last }))
+
+  on('command.run', { command: 'choice' }, async ($, e) => {
+    const ask = parseChoice(e.args)
+    if (!ask) return { text: CHOICE_USAGE }
+    const raw = await askJson($, primitiveModel, CHOICE_SYSTEM, choicePrompt(ask))
+    const answer = raw ? readChoice(raw, Object.keys(ask.criteria)) : null
+    if (!answer) return { text: 'choice: Claude did not return one of the options.' }
+    return { text: formatChoice(answer) }
+  })
+
+  on('command.run', { command: 'score' }, async ($, e) => {
+    const ask = parseScore(e.args)
+    if (!ask) return { text: SCORE_USAGE }
+    const raw = await askJson($, primitiveModel, SCORE_SYSTEM, scorePrompt(ask))
+    const answer = raw ? readScore(raw, ask.criteria) : null
+    if (!answer) return { text: 'score: Claude did not return a score on the rubric.' }
+    return { text: formatScore(answer) }
+  })
+
+  on('command.run', { command: 'noul' }, async ($, e) => {
+    const ask = parseNoul(e.args)
+    if (!ask) return { text: NOUL_USAGE }
+    const raw = await askJson($, primitiveModel, NOUL_SYSTEM, noulPrompt(ask))
+    const answer = raw ? readNoul(raw) : null
+    if (!answer) return { text: 'noul: Claude did not return a number from 0 to 1.' }
+    return { text: formatNoul(answer) }
+  })
 
   on('prompt.submit', async ($, e, next) => {
     try {
