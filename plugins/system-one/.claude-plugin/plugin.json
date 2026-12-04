@@ -1,6 +1,6 @@
 {
   "name": "system-one",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Before each prompt reaches the main model, Claude answers a choice, a score, and a noul and attaches that JSON. Nothing leaves the machine.",
   "author": { "name": "mags" },
   "userConfig": {

@@ -11,6 +11,7 @@ import {
   TASK_NOUL,
   TASK_SCORE,
   briefContext,
+  briefLine,
   choicePrompt,
   formatChoice,
   formatNoul,
@@ -69,7 +70,12 @@ async function askJson($: Completer, model: string, system: string, prompt: stri
 }
 
 /** Three separate Claude calls. Sleep winning means the prompt goes on with no JSON. */
-async function prepassJson($: Completer & { clock: Clock }, model: string, stateText: string, timeoutMs: number): Promise<string | null> {
+async function prepassJson(
+  $: Completer & { clock: Clock },
+  model: string,
+  stateText: string,
+  timeoutMs: number,
+): Promise<{ context: string; line: string } | null> {
   const pending = Promise.all([
     askJson($, model, CHOICE_SYSTEM, choicePrompt({ ...TASK_CHOICE, state: stateText })),
     askJson($, model, SCORE_SYSTEM, scorePrompt({ ...TASK_SCORE, state: stateText })),
@@ -81,7 +87,8 @@ async function prepassJson($: Completer & { clock: Clock }, model: string, state
   ])
   if (winner === 'timeout') return null
   const brief = taskBrief(winner[0], winner[1], winner[2])
-  return brief ? briefContext(brief) : null
+  if (!brief) return null
+  return { context: briefContext(brief), line: briefLine(brief) }
 }
 
 function say($: Log$, state: RouterState, line: string) {
@@ -253,11 +260,12 @@ export const register: Register = (on, options) => {
       let block: string | null = null
       if (prepass && e.text.trim().length > 0) {
         const startedAt = await $.clock.now()
-        block = await prepassJson($, primitiveModel, e.text, prepassTimeoutMs)
+        const passed = await prepassJson($, primitiveModel, e.text, prepassTimeoutMs)
         const ms = (await $.clock.now()) - startedAt
-        if (block) {
+        if (passed) {
+          block = passed.context
           context = [...context, block]
-          say($, state, `prepass ${ms}ms`)
+          say($, state, `prepass ${ms}ms · ${passed.line}`)
         } else {
           say($, state, `prepass produced no JSON · ${ms}ms`)
         }

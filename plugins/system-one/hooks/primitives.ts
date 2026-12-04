@@ -263,3 +263,18 @@ export function briefContext(brief: TaskBrief): string {
     JSON.stringify(brief),
   ].join('\n')
 }
+
+/** The line the session log shows, so the three answers are visible. */
+export function briefLine(brief: TaskBrief): string {
+  const parts: string[] = []
+  if (brief.task) {
+    const confidence = brief.task.confidence === null ? '' : `, confidence ${brief.task.confidence.toFixed(2)}`
+    parts.push(`choice ${brief.task.choice}${confidence}`)
+  }
+  if (brief.effort) {
+    const confidence = brief.effort.confidence === null ? '' : `, confidence ${brief.effort.confidence.toFixed(2)}`
+    parts.push(`score ${brief.effort.score.toFixed(2)}${confidence}`)
+  }
+  if (brief.risky) parts.push(`noul ${brief.risky.noul.toFixed(2)}`)
+  return parts.join(' · ')
+}

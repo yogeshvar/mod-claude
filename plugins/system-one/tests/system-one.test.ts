@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import { EFFORT_LABEL, RISK_NO, RISK_YES, TIER_LABEL, decisionFrom } from '../hooks/classify.ts'
 import { bareCommand, pendingDecisions, requestModelId, route, type PolicyConfig } from '../hooks/policy.ts'
-import { briefContext, parseChoice, parseNoul, parseScore, readChoice, readNoul, readScore, taskBrief } from '../hooks/primitives.ts'
+import { briefContext, briefLine, parseChoice, parseNoul, parseScore, readChoice, readNoul, readScore, taskBrief } from '../hooks/primitives.ts'
 
 const policy: PolicyConfig = {
   tiers: { fast: 'haiku', balanced: 'sonnet', deep: 'opus' },
@@ -244,6 +244,7 @@ describe('system-one', () => {
     expect(brief).not.toBeNull()
     expect(context).toContain(JSON.stringify(brief))
     expect(briefContext(brief!).startsWith('A fast pre-pass')).toBe(true)
+    expect(briefLine(brief!)).toBe('choice edit, confidence 0.70 · score 1.00, confidence 0.60 · noul 0.04')
   })
 
   test('/choice asks Claude once and prints the option', async ($, on) => {
