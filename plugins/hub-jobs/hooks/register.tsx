@@ -1,31 +1,35 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { HubJob, HubSnapshot, HubVerdict } from '../types'
+import type { HubAgent, HubJob, HubSnapshot, HubVerdict } from '../types'
 
 const PANE = 'hub-jobs'
-const TITLE = 'Hub jobs'
+const TITLE = 'Hub'
 const POLL_MS = 3000
 const LIMIT = 12
 
 const snapshot = atom(
   { plugin: 'hub-jobs', key: 'snapshot' } as const,
   { now: 0, jobs: [] } as HubSnapshot,
-  { shape: 'snapshot-1' },
+  { shape: 'snapshot-2' },
 )
+const selected = atom({ plugin: 'hub-jobs', key: 'selected' } as const, '', { shape: 'selected-1' })
+const notice = atom({ plugin: 'hub-jobs', key: 'notice' } as const, '', { shape: 'notice-1' })
 
-const LOOK: Record<HubVerdict, { label: string; color: string }> = {
-  running: { label: '● RUNNING', color: 'cyan' },
-  queued: { label: '○ QUEUED', color: 'gray' },
-  blocked: { label: '✖ BLOCKED', color: 'red' },
-  failed: { label: '✖ FAILED', color: 'red' },
-  committed: { label: '✔ COMMITTED', color: 'green' },
-  uncommitted: { label: '◐ UNCOMMITTED', color: 'yellow' },
-  'no-changes': { label: '∅ NO CHANGES', color: 'yellow' },
-  done: { label: '✔ DONE', color: 'green' },
+const LOOK: Record<HubVerdict, { icon: string; word: string; color: string }> = {
+  running: { icon: '●', word: 'running', color: 'cyan' },
+  queued: { icon: '○', word: 'queued', color: 'gray' },
+  blocked: { icon: '✖', word: 'blocked', color: 'red' },
+  failed: { icon: '✖', word: 'failed', color: 'red' },
+  committed: { icon: '✔', word: 'committed', color: 'green' },
+  uncommitted: { icon: '◐', word: 'uncommitted', color: 'yellow' },
+  'no-changes': { icon: '∅', word: 'no changes', color: 'yellow' },
+  done: { icon: '✔', word: 'done', color: 'green' },
 }
+const SUMMARY_ORDER: HubVerdict[] = ['running', 'queued', 'blocked', 'failed', 'uncommitted', 'no-changes', 'committed', 'done']
 
 const isActive = (v: HubVerdict) => v === 'running' || v === 'queued'
+const lookOf = (v: HubVerdict) => LOOK[v] ?? LOOK.done
 
 function since(from: number | null | undefined, to: number): string {
   if (!from) return ''
@@ -35,16 +39,28 @@ function since(from: number | null | undefined, to: number): string {
   return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
 }
 
+function ago(at: number | null | undefined, now: number): string {
+  if (!at) return ''
+  const s = Math.max(0, Math.round(now - at))
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
+  return `${Math.floor(s / 86400)}d ago`
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
 function outcome(job: HubJob): string {
+  const saved = job.commits ? `${plural(job.commits, 'commit')}, ${plural(job.files ?? 0, 'file')}` : ''
   switch (job.verdict) {
     case 'committed':
-      return `${job.commits} commit${job.commits === 1 ? '' : 's'}, ${job.files ?? 0} file${job.files === 1 ? '' : 's'} on ${job.branch}`
+      return `${saved} on ${job.branch}`
     case 'uncommitted':
-      return `${job.dirty} changed file${job.dirty === 1 ? '' : 's'} left uncommitted`
+      return `${plural(job.dirty ?? 0, 'changed file')} left uncommitted in the worktree`
     case 'no-changes':
       return 'exited without changing anything'
     case 'blocked':
-      return `${job.commits ? `unfinished work saved: ${job.commits} commit${job.commits === 1 ? '' : 's'}, ${job.files ?? 0} files on ${job.branch}. ` : ''}Stopped at a permission prompt: ${job.blocked ?? ''}`
+      return `${saved ? `unfinished work saved (${saved}). ` : ''}Stopped at a permission prompt`
     case 'failed':
       return job.error ?? `exit code ${job.exitCode}`
     default:
@@ -54,6 +70,10 @@ function outcome(job: HubJob): string {
 
 function cut(text: string, width: number): string {
   return text.length <= width ? text : `${text.slice(0, Math.max(1, width - 1))}…`
+}
+
+function pad(text: string, width: number): string {
+  return text.length >= width ? cut(text, width) : text + ' '.repeat(width - text.length)
 }
 
 let polling = false
@@ -70,29 +90,34 @@ async function poll($: EngineInterface) {
       return
     }
     const next = JSON.parse(r.stdout) as HubSnapshot
-    // Toast when a job leaves running/queued, so nobody has to watch the pane.
+    // A toast when a job leaves running or queued, so nobody has to watch the pane.
     if (known) {
       for (const job of next.jobs) {
         const before = known[job.id]
         if (before && isActive(before) && !isActive(job.verdict)) {
-          $.ui.toast(`${job.agent} ${LOOK[job.verdict].label}: ${cut(outcome(job), 80)}`)
+          const look = lookOf(job.verdict)
+          $.ui.toast(`${look.icon} ${job.agent} ${look.word}: ${cut(outcome(job), 80)}`)
         }
       }
     }
     known = Object.fromEntries(next.jobs.map(j => [j.id, j.verdict]))
     await update($, snapshot, () => next)
     const running = next.jobs.filter(j => isActive(j.verdict)).length
-    const blocked = next.jobs.filter(j => j.verdict === 'blocked' && (next.now - (j.finished ?? 0)) < 3600).length
+    const blocked = next.jobs.filter(j => j.verdict === 'blocked' && next.now - (j.finished ?? 0) < 3600).length
     $.ui.status(
-      running || blocked
-        ? `hub: ${running} running${blocked ? `, ${blocked} blocked` : ''}`
-        : undefined,
+      running || blocked ? `hub: ${running} running${blocked ? `, ${blocked} blocked` : ''}` : undefined,
     )
   } catch (err) {
     await update($, snapshot, s => ({ ...s, problem: String(err).slice(0, 300) }))
   } finally {
     polling = false
   }
+}
+
+async function pickedJob($: EngineInterface): Promise<HubJob | undefined> {
+  const snap = await read($, snapshot)
+  const id = await read($, selected)
+  return snap.jobs.find(j => j.id === id) ?? snap.jobs[0]
 }
 
 export const register: Register = on => {
@@ -109,47 +134,184 @@ export const register: Register = on => {
     await poll($)
     await $.ui.open({ id: PANE, title: TITLE })
 
-    return { text: 'Hub jobs pane opened.' }
+    return {
+      text: 'Hub pane opened. In a terminal at least 110 columns wide, /tui fullscreen docks it beside the chat.',
+    }
+  })
+
+  on('ui.press', async ($, e, next) => {
+    if (e.requestId !== PANE) return next(e)
+    if (e.element.startsWith('pick-')) {
+      await update($, selected, () => e.element.slice('pick-'.length))
+      await update($, notice, () => '')
+      return { element: e.element }
+    }
+    if (e.element === 'close') {
+      await $.ui.close({ id: PANE })
+      return { element: e.element }
+    }
+    if (e.element === 'kill') {
+      const job = await pickedJob($)
+      if (!job || !isActive(job.verdict)) return { element: e.element }
+      const r = await $.process
+        .run(['hub', 'kill', job.id], { timeoutMs: 15000 })
+        .catch(err => ({ exitCode: 1, stdout: '', stderr: String(err) }))
+      await update($, notice, () =>
+        r.exitCode === 0 ? `Cancelled ${job.agent} ${job.id}.` : `hub kill failed: ${cut(r.stderr.trim(), 120)}`,
+      )
+      await poll($)
+      return { element: e.element }
+    }
+    return next(e)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     const snap = await read($, snapshot)
-    const width = Math.max(20, (e.props?.bodyColumns ?? e.viewport?.columns ?? 60) - 2)
+    const note = await read($, notice)
+    const pickedId = await read($, selected)
+    const width = Math.max(28, (e.props?.bodyColumns ?? 60) - 2)
+    const inner = width - 4
     const now = Date.now() / 1000
-    const room = Math.max(1, Math.floor(((e.viewport?.rows ?? 24) - 3) / 4))
-    const jobs = snap.jobs.slice(0, room)
-    const running = snap.jobs.filter(j => isActive(j.verdict)).length
+    const rowsAvail = e.viewport?.rows ?? 30
+
+    const jobs = snap.jobs
+    const picked = jobs.find(j => j.id === pickedId) ?? jobs[0]
+    const listRoom = Math.max(3, Math.min(9, rowsAvail - 22))
+    const shown = jobs.slice(0, listRoom)
+
+    // Summary chips: a count per verdict, in a fixed order.
+    const counts = new Map<HubVerdict, number>()
+    for (const j of jobs) counts.set(j.verdict, (counts.get(j.verdict) ?? 0) + 1)
+    const chips = SUMMARY_ORDER.filter(v => counts.get(v))
+
+    // Workers: busy slots out of max_parallel.
+    const agentList: HubAgent[] =
+      snap.agents && snap.agents.length > 0
+        ? snap.agents
+        : [...new Set(jobs.map(j => j.agent))].map(name => ({ name, maxParallel: 1 }))
+    const busy = (name: string) => jobs.filter(j => j.agent === name && isActive(j.verdict)).length
+
+    const agentCol = Math.max(8, ...jobs.map(j => j.agent.length)) + 1
+    const pickedLook = picked ? lookOf(picked.verdict) : LOOK.done
+    const logLines = picked ? (picked.log ?? []).slice(-Math.max(2, Math.min(6, rowsAvail - 26))) : []
 
     return (
-      <Box flexDirection="column">
-        <Text dimColor>
-          {running} running · {snap.jobs.length} recent · checked {snap.now ? since(snap.now, now) : '…'} ago
-        </Text>
-        {snap.problem && <Text color="red">{cut(`hub check failed: ${snap.problem}`, width)}</Text>}
-        {snap.now > 0 && jobs.length === 0 && <Text dimColor>No hub jobs yet.</Text>}
-        {jobs.map(job => {
-          const look = LOOK[job.verdict] ?? LOOK.done
-          const active = isActive(job.verdict)
-          const time = active ? since(job.started, now) : since(job.started, job.finished ?? now)
-          const detail = active ? job.last ?? '' : outcome(job)
+      <Box flexDirection="column" paddingX={1}>
+        <Box flexDirection="row" justifyContent="space-between">
+          <Text bold>agent-hub</Text>
+          <Text dimColor>{snap.now ? `updated ${since(snap.now, now)} ago` : 'loading…'}</Text>
+        </Box>
 
-          return (
-            <Box flexDirection="column" marginTop={1}>
-              <Text>
-                <Text bold color={look.color}>{look.label}</Text>
-                <Text bold> {job.agent}</Text>
-                <Text dimColor> {job.repo} · {time}{active ? '' : ' total'} · {job.id}</Text>
-              </Text>
-              <Text dimColor>{cut(job.task ?? '', width)}</Text>
-              {detail !== '' && (
-                <Text color={active ? undefined : look.color}>
-                  {active ? '› ' : ''}{cut(detail, width * 2)}
+        <Box flexDirection="row" columnGap={2} flexWrap="wrap">
+          {chips.length === 0 && <Text dimColor>no jobs in the last 24h</Text>}
+          {chips.map(v => (
+            <Text color={LOOK[v].color} bold={v === 'running' || v === 'blocked' || v === 'failed'}>
+              {LOOK[v].icon} {counts.get(v)} {LOOK[v].word}
+            </Text>
+          ))}
+        </Box>
+
+        {snap.problem && <Text color="red">{cut(`⚠ hub check failed: ${snap.problem}`, width)}</Text>}
+
+        <Box flexDirection="column" marginTop={1}>
+          <Text dimColor>WORKERS</Text>
+          <Box flexDirection="row" columnGap={2} flexWrap="wrap">
+            {agentList.map(a => {
+              const n = busy(a.name)
+              return (
+                <Text>
+                  <Text color={n > 0 ? 'cyan' : 'gray'}>{n > 0 ? '●' : '○'}</Text>
+                  <Text bold={n > 0}> {a.name}</Text>
+                  <Text dimColor>
+                    {' '}
+                    {n}/{a.maxParallel}
+                  </Text>
                 </Text>
-              )}
+              )
+            })}
+          </Box>
+        </Box>
+
+        <Box flexDirection="column" marginTop={1}>
+          <Text dimColor>
+            JOBS{jobs.length > shown.length ? `  (latest ${shown.length} of ${jobs.length})` : ''}
+          </Text>
+          {shown.length === 0 && <Text dimColor>Start one with: hub run grok-a "..." --repo .</Text>}
+          {shown.map((job, i) => {
+            const look = lookOf(job.verdict)
+            const isPicked = picked?.id === job.id
+            const time = isActive(job.verdict) ? since(job.started, now) : ago(job.finished ?? job.started, now)
+            const head = `${isPicked ? '›' : ' '}${look.icon} ${pad(job.agent, agentCol)}${pad(job.repo ?? '', 12)} `
+            const tail = `${pad(look.word, 12)}${pad(time, 9)}`
+            return (
+              <Box flexDirection="row" justifyContent="space-between">
+                <Button
+                  key={`pick-${job.id}`}
+                  label={cut(head + (job.task ?? ''), Math.max(12, width - tail.length - 1))}
+                  hotkey={i < 9 ? String(i + 1) : undefined}
+                  plain
+                  dimColor={!isPicked}
+                  onPress={() => undefined}
+                />
+                <Text color={look.color} bold={isPicked}>
+                  {tail}
+                </Text>
+              </Box>
+            )
+          })}
+        </Box>
+
+        {picked && (
+          <Box flexDirection="column" marginTop={1} borderStyle="round" borderColor={pickedLook.color} paddingX={1}>
+            <Box flexDirection="row" justifyContent="space-between">
+              <Text bold color={pickedLook.color}>
+                {pickedLook.icon} {picked.agent} · {pickedLook.word.toUpperCase()}
+              </Text>
+              <Text dimColor>
+                {isActive(picked.verdict)
+                  ? `${since(picked.started, now)} so far`
+                  : `took ${since(picked.started, picked.finished ?? now)}`}
+              </Text>
             </Box>
-          )
-        })}
+            <Text dimColor>{cut(`${picked.repo} · ${picked.branch} · ${picked.id}`, inner)}</Text>
+            <Text>{cut(picked.task ?? '', inner * 2)}</Text>
+
+            {!isActive(picked.verdict) && outcome(picked) !== '' && (
+              <Box marginTop={1}>
+                <Text color={pickedLook.color}>{cut(outcome(picked), inner * 2)}</Text>
+              </Box>
+            )}
+            {picked.blocked && (
+              <Box flexDirection="column">
+                <Text color="red">✖ refused: {cut(picked.blocked, (inner - 12) * 2)}</Text>
+                <Text dimColor>allow that tool for {picked.agent} in ~/.config/agent-hub/agents.toml</Text>
+              </Box>
+            )}
+
+            <Box flexDirection="column" marginTop={1}>
+              <Text dimColor>{isActive(picked.verdict) ? 'LIVE OUTPUT' : 'LAST OUTPUT'}</Text>
+              {logLines.length === 0 && <Text dimColor>nothing yet</Text>}
+              {logLines.map((line, i) => {
+                const isLast = i === logLines.length - 1
+                return (
+                  <Text dimColor={!isLast}>
+                    {isLast && isActive(picked.verdict) ? '› ' : '  '}
+                    {cut(line, (inner - 2) * 2)}
+                  </Text>
+                )
+              })}
+            </Box>
+          </Box>
+        )}
+
+        {note !== '' && <Text color="yellow">{note}</Text>}
+
+        <Box flexDirection="row" columnGap={2} marginTop={1}>
+          {picked && isActive(picked.verdict) && <Button key="kill" label="cancel job" hotkey="k" plain onPress={() => undefined} />}
+          <Button key="close" label="close" hotkey="x" plain onPress={() => undefined} />
+          {!e.props?.isFocused && <Text dimColor>click the pane, then 1-9 to pick a job</Text>}
+        </Box>
       </Box>
     )
   })

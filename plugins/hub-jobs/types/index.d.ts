@@ -16,9 +16,11 @@ export type HubJob = {
   task?: string
   repo?: string
   branch?: string
+  worktree?: string
   started?: number | null
   finished?: number | null
   last?: string
+  log?: string[]
   blocked?: string | null
   commits?: number | null
   files?: number | null
@@ -27,14 +29,21 @@ export type HubJob = {
   exitCode?: number | null
 }
 
+export type HubAgent = { name: string; maxParallel: number }
+
 export type HubSnapshot = {
   now: number
   jobs: HubJob[]
+  agents?: HubAgent[]
   problem?: string
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    'hub-jobs': { snapshot: Shaped<HubSnapshot> }
+    'hub-jobs': {
+      snapshot: Shaped<HubSnapshot>
+      selected: Shaped<string>
+      notice: Shaped<string>
+    }
   }
 }
