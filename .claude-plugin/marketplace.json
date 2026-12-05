@@ -1,6 +1,6 @@
 {
   "name": "mod-claude",
-  "description": "Claude Code mods for CLI users: context HUD, agents pane, session map, a blast-radius guard, classifier routing, and a check that the reply matches what ran",
+  "description": "Claude Code mods for CLI users: context HUD, agents pane, session map, a blast-radius guard, classifier routing, and a check that the reply matches what ran, and a pane of agent-hub worker jobs",
   "owner": {
     "name": "yogeshvar"
   },
@@ -34,6 +34,11 @@
       "name": "witness",
       "source": "./plugins/witness",
       "description": "After each answer, checks the reply against the edits and commands that ran. A tests-passed claim with no test command is handed to the next turn"
+    },
+    {
+      "name": "hub-jobs",
+      "source": "./plugins/hub-jobs",
+      "description": "Live pane of agent-hub jobs (grok, claude, opencode workers): running, blocked, committed, or did nothing"
     }
   ]
 }

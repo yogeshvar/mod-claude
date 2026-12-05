@@ -1,0 +1,9 @@
+{
+  "name": "hub-jobs",
+  "version": "0.1.0",
+  "description": "Live pane of agent-hub jobs: running, blocked at a permission prompt, committed, or exited without changing anything.",
+  "author": {
+    "name": "mags"
+  },
+  "types": "./types/index.d.ts"
+}

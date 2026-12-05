@@ -11,4 +11,5 @@ exec claude \
   --plugin-dir "$root/plugins/blast-radius" \
   --plugin-dir "$root/plugins/system-one" \
   --plugin-dir "$root/plugins/witness" \
+  --plugin-dir "$root/plugins/hub-jobs" \
   "$@"

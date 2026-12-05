@@ -8,6 +8,7 @@ A small CLI cockpit for teams running Claude Code in the terminal (including Bed
 4. **blast-radius** — holds risky Bash until you Proceed or Cancel
 5. **system-one** — routes each subagent's model and the main loop's reasoning effort with Claude's own classifier. The prompt stays on the machine. It does not draw a pane
 6. **witness** — after the main loop answers, checks the reply against the edits and commands that ran. A claim that tests passed, with no test command, is handed to the next turn. The turn is not blocked
+7. **hub-jobs** — a pane of [agent-hub](https://github.com/yogeshvar/agent-hub) worker jobs. Each row says what the job actually did, read from git and the job's log: running, blocked at a permission prompt, committed, left changes uncommitted, or exited without changing anything
 
 Needs Claude Code **2.1.287+** (written against **2.1.290**). If mods do not load, export `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`.
 
@@ -21,6 +22,7 @@ claude plugin install session-map@mod-claude
 claude plugin install blast-radius@mod-claude
 claude plugin install system-one@mod-claude
 claude plugin install witness@mod-claude
+claude plugin install hub-jobs@mod-claude
 ```
 
 Or clone and load for one session:
@@ -39,6 +41,7 @@ Then:
 4. Run `/session-map` after Claude has read files. Rows group under `apps/api`, `apps/web`, `apps/mobile`, and `root`.
 5. A `pnpm migrate`, `git reset --hard`, `git push --force`, `DROP TABLE`, `rm -rf`, or `rm .env` opens **Blast Radius**. `1` proceeds, `2` cancels. This is a safety net, not a permission system — keep hard denies in managed settings.
 6. **witness** is on when the plugin is loaded. After an answer, Haiku scores the reply against the edits and Bash that ran. If the reply says the tests passed and no test command ran, the next prompt gets one hidden line: `Witness: no test command ran.` `/witness` prints the last check. The turn is not blocked.
+8. Start an agent-hub job (`hub run grok-a "..." --repo .`). Run `/hub` if the pane did not open. Each job shows its agent, repo, time and latest output line while it runs, then one of ✔ COMMITTED, ◐ UNCOMMITTED, ∅ NO CHANGES, ✖ BLOCKED (with the refused action) or ✖ FAILED. The status line reads `hub: 2 running, 1 blocked`, and a toast fires when a job finishes. Needs `python3` and `git`, and reads `~/.hub/jobs`.
 7. **system-one** is on when the plugin is loaded. A hard or risky prompt raises a subagent toward Opus and the main loop's effort toward `high`. It will not lower a model or an effort until you set `allowDowngrade` (the classifier reports no confidence). It will not change the main loop's model until you set `routeMainModel` (that drops the prompt cache). `/system-one` prints the last decision. The lines also go to the session log. Nothing is sent off the machine.
 
 ### Commands
@@ -62,6 +65,7 @@ Then:
 | system-one | `/noul` | Is this statement true of the state? Returns a number from 0 to 1 |
 | system-one | `/system-one` | Print the last routing decision |
 | witness | `/witness` | Print the last check of the reply against what ran |
+| hub-jobs | `/hub` | Open the agent-hub jobs pane |
 
 On the agents pane, keys `1`–`9` select a row (focus the pane first: click it, or `ctrl+x tab`). `c` clears finished agents, `x` closes it.
 
