@@ -64,3 +64,27 @@ test('the pane shows counts, workers, jobs and the picked job', async ($, on) =>
     await ui.unmount()
   }
 })
+
+test('a one-line row above the prompt, and no pane on start', async ($, on) => {
+  let opened = 0
+  on('command.register', () => ({ value: { command: 'hub' } }))
+  on('ui.open', () => { opened += 1; return { value: { isPlaced: true } } })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ ...SNAP, now: Date.now() / 1000, jobs: SNAP.jobs.map(j => ({ ...j, started: Date.now() / 1000 - 75, finished: j.finished ? Date.now() / 1000 - 60 : null })) }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('ui.status', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'hub', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
+  expect(opened).toBe(1)
+
+  const ui = await $.ui.mount({
+    plugin: 'hub-jobs',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  })
+  expect(await ui.find({ type: 'Text', text: /1 running/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /grok-a: .*reading the CLI/ })).toBeTruthy()
+  await ui.unmount()
+})

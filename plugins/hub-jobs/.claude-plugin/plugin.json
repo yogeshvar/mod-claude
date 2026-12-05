@@ -1,6 +1,6 @@
 {
   "name": "hub-jobs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Live pane of agent-hub jobs: running, blocked at a permission prompt, committed, or exited without changing anything.",
   "author": {
     "name": "mags"

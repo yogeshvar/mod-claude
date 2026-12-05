@@ -76,6 +76,35 @@ function pad(text: string, width: number): string {
   return text.length >= width ? cut(text, width) : text + ' '.repeat(width - text.length)
 }
 
+const RECENT_S = 15 * 60
+
+type Part = { text: string; color?: string; dim?: boolean; bold?: boolean }
+
+/** The one-line summary, or null when nothing is running and nothing finished recently. */
+function hubLine(snap: HubSnapshot, now: number): Part[] | null {
+  const recent = snap.jobs.filter(
+    j => isActive(j.verdict) || now - (j.finished ?? j.started ?? 0) < RECENT_S,
+  )
+  if (recent.length === 0 && !snap.problem) return null
+  const parts: Part[] = [{ text: '⬡ hub ', color: 'cyan', bold: true }]
+  if (snap.problem) parts.push({ text: '⚠ check failed ', color: 'red' })
+  const counts = new Map<HubVerdict, number>()
+  for (const j of recent) counts.set(j.verdict, (counts.get(j.verdict) ?? 0) + 1)
+  for (const v of SUMMARY_ORDER) {
+    const n = counts.get(v)
+    if (n) parts.push({ text: `${LOOK[v].icon} ${n} ${LOOK[v].word}  `, color: LOOK[v].color })
+  }
+  const focus = recent.find(j => isActive(j.verdict)) ?? recent[0]
+  if (focus) {
+    const detail = isActive(focus.verdict)
+      ? `${since(focus.started, now)} ${focus.last || focus.task || ''}`
+      : outcome(focus) || lookOf(focus.verdict).word
+    parts.push({ text: `│ ${focus.agent}: ${detail.trim()}`, dim: true })
+  }
+  parts.push({ text: '  /hub', dim: true })
+  return parts
+}
+
 let polling = false
 let known: Record<string, HubVerdict> | undefined
 
@@ -125,7 +154,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'hub', description: 'Show agent-hub jobs in a pane' })
     void poll($)
     $.clock.every(POLL_MS, () => poll($))
-    void $.ui.open({ id: PANE, title: TITLE })
+    // No pane on start: the one-line row above the prompt carries the status. /hub opens the pane.
 
     return next(e)
   })
@@ -163,6 +192,25 @@ export const register: Register = on => {
       return { element: e.element }
     }
     return next(e)
+  })
+
+  // One line above the prompt, only while a job runs or finished in the last RECENT_S.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const snap = await read($, snapshot)
+    const line = hubLine(snap, Date.now() / 1000)
+    if (!line) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const room = Math.max(20, e.props.bodyColumns - 2)
+    let used = 0
+    const parts = line.flatMap(part => {
+      const left = room - used
+      if (left <= 0) return []
+      const text = cut(part.text, left)
+      used += text.length
+      return [<Text color={part.color} dimColor={part.dim} bold={part.bold}>{text}</Text>]
+    })
+    return <Box flexDirection="row" paddingX={1}>{parts}</Box>
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

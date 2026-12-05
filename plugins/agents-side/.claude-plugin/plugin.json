@@ -1,14 +1,14 @@
 {
   "name": "agents-side",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shows the session's agents in a side pane: the main loop and every subagent it spawns, with tools, status, and answers.",
   "author": { "name": "mags" },
   "userConfig": {
     "openOnStart": {
       "type": "boolean",
       "title": "Open on start",
-      "description": "Open the agents pane when a session starts",
-      "default": true
+      "description": "Open the agents pane when a session starts (a one-line row above the prompt shows running agents either way)",
+      "default": false
     },
     "columns": {
       "type": "number",

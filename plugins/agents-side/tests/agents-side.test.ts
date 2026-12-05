@@ -80,4 +80,35 @@ describe('agents-side', () => {
     expect(await ui.find({ type: 'Text', text: /auth lives in src\/auth\.ts/ })).toBeDefined()
     await ui.unmount()
   })
+
+  test('the row above the prompt shows only while subagents are fresh', async ($, on) => {
+    world(on)
+    const band = {
+      plugin: 'agents-side',
+      surface: 'terminal',
+      component: 'AbovePrompt',
+      props: { hasSurvey: false, isCollapsed: false, isWorking: true, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+    } as const
+    await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+    let ui = await $.ui.mount(band)
+    expect(await ui.find({ type: 'Text', text: /agents/ })).toBeFalsy()
+    await ui.unmount()
+
+    await $.turn.start({ text: 'go', turnId: 't0' })
+    await $.agent.spawn({ prompt: 'Map it', description: 'map auth', subagentType: 'Explore' })
+    ui = await $.ui.mount(band)
+    expect(await ui.find({ type: 'Text', text: /1 running/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /Explore: map auth/ })).toBeTruthy()
+    await ui.unmount()
+
+    await $.turn.complete({ reason: 'answer', answer: 'ok', durationMs: 1, isAborted: false, turnId: 'ta', agentId: 'agent-explore' })
+    ui = await $.ui.mount(band)
+    expect(await ui.find({ type: 'Text', text: /1 done/ })).toBeTruthy()
+    await ui.unmount()
+
+    await $.turn.start({ text: 'next', turnId: 't1' })
+    ui = await $.ui.mount(band)
+    expect(await ui.find({ type: 'Text', text: /agents/ })).toBeFalsy()
+    await ui.unmount()
+  })
 })
